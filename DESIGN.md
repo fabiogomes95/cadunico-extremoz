@@ -32,7 +32,3 @@ Os valores ficam no topo de `src/renderer/style.css`.
 - Um botão principal por bloco (`.btn-primario`).
 - Confirmação e erro usam o `#modal` do app, nunca `alert()` ou `confirm()`.
 - Excluir só aparece ao editar, em vermelho.
-
-## A corrigir
-
-- Plural fixo em `atendimento(s)` e `pessoa(s)`: trocar por texto que muda com o número.

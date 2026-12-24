@@ -4,6 +4,10 @@ O que mudou em cada versão, da mais nova para a mais antiga.
 
 ## [Não publicado]
 
+### Corrigido
+- Os textos acompanham o número: `1 atendimento`, `2 atendimentos`.
+- Na consulta por nome, uma lista de 50 pessoas avisa que são as 50 primeiras.
+
 ## [0.2.0] - 2026-12-24
 
 Versão que já está em uso na recepção.

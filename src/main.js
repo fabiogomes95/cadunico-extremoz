@@ -10,8 +10,13 @@ const {
   Repositorio,
   TIPOS_ATENDIMENTO,
   backupDiario,
-  validarDocumentos,
 } = require('./db');
+const {
+  buscarPessoa,
+  registrarAtendimento,
+  corrigirAtendimento,
+  resumirPeriodo,
+} = require('./atendimentos');
 
 // Datas, calendário e textos do navegador interno sempre em português,
 // independente do idioma do Windows.
@@ -174,21 +179,7 @@ ipcMain.handle('bairros:listar', () => repo.listarBairros());
 
 ipcMain.handle('atendentes:listar', () => repo.listarAtendentes());
 
-ipcMain.handle('pessoa:buscar', (_e, { nis, cpf }) => {
-  const { donoNis, donoCpf } = repo.donosDosDocumentos({ nis, cpf });
-  if (donoNis && donoCpf && donoNis.id !== donoCpf.id) {
-    return {
-      pessoa: null,
-      historico: [],
-      conflito: `O NIS é de ${donoNis.nome} e o CPF é de ${donoCpf.nome}. Busque só por um deles.`,
-    };
-  }
-  const pessoa = donoNis || donoCpf;
-  if (!pessoa) return { pessoa: null, historico: [] };
-  const anoAtual = new Date().getFullYear();
-  const historico = repo.historicoDoAno(pessoa.id, anoAtual);
-  return { pessoa, historico };
-});
+ipcMain.handle('pessoa:buscar', (_e, documentos) => buscarPessoa(repo, documentos));
 
 ipcMain.handle('pessoa:pesquisar', (_e, termo) => {
   return repo.pesquisarPessoas(termo);
@@ -201,69 +192,9 @@ ipcMain.handle('pessoa:historicoCompleto', (_e, pessoaId) => {
   return { pessoa, atendimentos };
 });
 
-ipcMain.handle('atendimento:registrar', (_e, payload) => {
-  const { nome, nis, cpf, bairro, data, tipo, obs, pessoaId, atendente, confirmarDuplicado } = payload;
+ipcMain.handle('atendimento:registrar', (_e, payload) => registrarAtendimento(repo, payload));
 
-  if (!nome || !nome.trim()) throw new Error('Informe o nome da pessoa.');
-  const erroDoc = validarDocumentos({ nis, cpf });
-  if (erroDoc) throw new Error(erroDoc);
-  if (!data) throw new Error('Informe a data do atendimento.');
-  if (!tipo) throw new Error('Selecione o tipo de atendimento.');
-  if (!atendente || !String(atendente).trim()) {
-    throw new Error('Informe o nome da atendente (no topo da tela).');
-  }
-
-  // Proteção contra misturar cadastros: NIS e CPF são conferidos separadamente.
-  const { donoNis, donoCpf } = repo.donosDosDocumentos({ nis, cpf });
-  if (donoNis && donoCpf && donoNis.id !== donoCpf.id) {
-    throw new Error(
-      `O NIS é de ${donoNis.nome} e o CPF é de ${donoCpf.nome}. Confira os documentos.`
-    );
-  }
-  const dono = donoNis || donoCpf;
-
-  if (pessoaId && dono && dono.id !== pessoaId) {
-    throw new Error(
-      `Este NIS/CPF já pertence a ${dono.nome}. Clique em "Limpar" e busque a pessoa certa.`
-    );
-  }
-
-  // Aviso de duplicidade: mesma pessoa, mesma data, mesmo tipo.
-  const idExistente = pessoaId || (dono && dono.id);
-  if (idExistente && !confirmarDuplicado && repo.existeAtendimentoIgual({ pessoaId: idExistente, data, tipo })) {
-    return { duplicado: true };
-  }
-
-  let pessoa;
-  if (pessoaId) {
-    pessoa = repo.atualizarPessoa(pessoaId, { nome, nis, cpf, bairro });
-  } else {
-    const existente = dono;
-    pessoa = existente
-      ? repo.atualizarPessoa(existente.id, { nome, nis, cpf, bairro })
-      : repo.criarPessoa({ nome, nis, cpf, bairro });
-  }
-
-  const atendimento = repo.registrarAtendimento({
-    pessoaId: pessoa.id,
-    data,
-    tipo,
-    bairro,
-    obs,
-    atendente,
-  });
-
-  const anoAtual = new Date().getFullYear();
-  const historico = repo.historicoDoAno(pessoa.id, anoAtual);
-
-  return { pessoa, atendimento, historico };
-});
-
-ipcMain.handle('atendimento:atualizar', (_e, { id, data, tipo, bairro, obs }) => {
-  if (!data) throw new Error('Informe a data do atendimento.');
-  if (!tipo) throw new Error('Selecione o tipo de atendimento.');
-  return repo.atualizarAtendimento(id, { data, tipo, bairro, obs });
-});
+ipcMain.handle('atendimento:atualizar', (_e, dados) => corrigirAtendimento(repo, dados));
 
 ipcMain.handle('atendimento:excluir', (_e, id) => {
   repo.excluirAtendimento(id);
@@ -286,22 +217,17 @@ ipcMain.handle('banco:backupManual', async () => {
   return { salvo: true, caminho: filePath };
 });
 
-ipcMain.handle('relatorio:gerar', (_e, { dataInicio, dataFim, tipo }) => {
-  const registros = repo.listarAtendimentos({ dataInicio, dataFim, tipo: tipo || null });
-  const porTipo = repo.totaisPorTipo({ dataInicio, dataFim, tipo: tipo || null });
-  const porDia = repo.totaisPorDia({ dataInicio, dataFim });
+ipcMain.handle('relatorio:gerar', (_e, filtro) => {
+  const resumo = resumirPeriodo(repo, filtro);
   return {
-    registros,
-    porTipo: porTipo.map((r) => ({ ...r, rotulo: rotuloTipo(r.tipo) })),
-    porDia,
-    total: registros.length,
-    pessoas: new Set(registros.map((r) => r.pessoa_id)).size,
+    ...resumo,
+    porTipo: resumo.porTipo.map((r) => ({ ...r, rotulo: rotuloTipo(r.tipo) })),
+    porDia: repo.totaisPorDia(filtro),
   };
 });
 
 ipcMain.handle('relatorio:exportar', async (_e, { dataInicio, dataFim, tipo }) => {
-  const registros = repo.listarAtendimentos({ dataInicio, dataFim, tipo: tipo || null });
-  const porTipo = repo.totaisPorTipo({ dataInicio, dataFim, tipo: tipo || null });
+  const { registros, porTipo } = resumirPeriodo(repo, { dataInicio, dataFim, tipo });
 
   const { canceled, filePath } = await dialog.showSaveDialog({
     title: 'Exportar relatório',
@@ -348,8 +274,7 @@ ipcMain.handle('relatorio:exportar', async (_e, { dataInicio, dataFim, tipo }) =
 });
 
 ipcMain.handle('relatorio:exportarPDF', async (_e, { dataInicio, dataFim, tipo }) => {
-  const registros = repo.listarAtendimentos({ dataInicio, dataFim, tipo: tipo || null });
-  const porTipo = repo.totaisPorTipo({ dataInicio, dataFim, tipo: tipo || null });
+  const { registros, porTipo, pessoas } = resumirPeriodo(repo, { dataInicio, dataFim, tipo });
 
   const { canceled, filePath } = await dialog.showSaveDialog({
     title: 'Exportar relatório em PDF',
@@ -364,7 +289,7 @@ ipcMain.handle('relatorio:exportarPDF', async (_e, { dataInicio, dataFim, tipo }
     tipoRotulo: tipo ? rotuloTipo(tipo) : 'Todos',
     registros,
     porTipo,
-    pessoas: new Set(registros.map((r) => r.pessoa_id)).size,
+    pessoas,
   });
 
   // Arquivo temporário em vez de URL data: (que tem limite de ~2 MB e falharia

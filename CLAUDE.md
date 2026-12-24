@@ -5,14 +5,14 @@ App de desktop (Electron) para a recepção do Cadastro Único de Extremoz/RN. H
 ## Comandos
 - `npm start`
 - `npm run dist`: gera o instalador em `dist/`.
-- Não há testes automatizados: confira registrar, consultar, editar, excluir e exportar.
+- `npm test`: regras e banco, em arquivo temporário. A tela e a exportação não têm teste: confira registrar, consultar, editar, excluir e exportar.
 
 ## Dados pessoais
 - O repositório é **público** e o sistema guarda nome, NIS e CPF: nunca comitar banco, backup, exportação ou print com dado real.
 - `scripts/seed-teste.js` grava dados fictícios. **Nunca** rodar no PC da recepção.
 
 ## Regras
-- A tela só fala com o banco por `src/preload.js`; consultas ficam em `src/db.js`.
+- A tela só fala com o banco por `src/preload.js`; consultas ficam em `src/db.js` e regras do atendimento, em `src/atendimentos.js`.
 - Toda gravação é atômica (`.tmp` e troca). Não gravar direto em `cadunico.db`.
 - Manter a trava de instância única: duas janelas apagam dados uma da outra.
 - Datas em horário local, nunca UTC.

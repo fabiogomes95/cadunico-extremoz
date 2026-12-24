@@ -39,11 +39,13 @@ o Windows mostra o aviso do SmartScreen: "Mais informações" → "Executar assi
 ```bash
 npm install
 npm start
+npm test
 ```
 
 - `src/main.js`: janela, exportação e backup
 - `src/preload.js`: ponte entre a tela e o banco
 - `src/db.js`: tabelas e consultas
+- `src/atendimentos.js`: regras da busca, do registro e do relatório
 - `src/renderer/`: a tela, em HTML, CSS e JavaScript puros
 
 `scripts/seed-teste.js` grava dados fictícios no banco do app. **Nunca rode no

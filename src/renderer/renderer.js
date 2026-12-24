@@ -41,6 +41,8 @@ function escaparHtml(valor) {
   }[c]));
 }
 
+const contar = (n, singular, plural) => `${n} ${n === 1 ? singular : plural}`;
+
 const soDigitos = (valor) => String(valor || '').replace(/\D/g, '');
 
 function formatarCPF(cpf) {
@@ -289,7 +291,7 @@ function mostrarCartao(pessoa, qtdAno) {
       <div class="cartao-titulo">Pessoa encontrada</div>
       <div class="cartao-nome">${escaparHtml(pessoa.nome)}</div>
       <div class="cartao-info">NIS: ${mostrarDoc(pessoa.nis)} &nbsp;·&nbsp; CPF: ${mostrarDoc(formatarCPF(pessoa.cpf))}
-        &nbsp;·&nbsp; Bairro: ${mostrarDoc(pessoa.bairro)} &nbsp;·&nbsp; ${qtdAno} atendimento(s) este ano</div>`;
+        &nbsp;·&nbsp; Bairro: ${mostrarDoc(pessoa.bairro)} &nbsp;·&nbsp; ${contar(qtdAno, 'atendimento', 'atendimentos')} este ano</div>`;
   } else {
     cartao.className = 'cartao';
     cartao.innerHTML = `
@@ -467,7 +469,7 @@ async function abrirHistoricoCompleto(pessoaId) {
   el('c-pessoa-nome').textContent = pessoa.nome;
   el('c-pessoa-info').textContent =
     `NIS: ${pessoa.nis || '—'}  ·  CPF: ${formatarCPF(pessoa.cpf) || '—'}  ·  Bairro: ${pessoa.bairro || '—'}` +
-    `  ·  ${atendimentos.length} atendimento(s) no total (todos os anos)`;
+    `  ·  ${contar(atendimentos.length, 'atendimento', 'atendimentos')} no total (todos os anos)`;
 
   el('c-historico-corpo').innerHTML = atendimentos.length
     ? atendimentos.map(linhaAtendimentoHTML).join('')
@@ -499,7 +501,7 @@ el('c-btn-buscar').addEventListener('click', async () => {
 
   setDica(
     'c-status',
-    `${resultados.length === 50 ? 'Mais de 50' : resultados.length} pessoa(s) encontrada(s). Clique numa linha para ver o histórico.`
+    `${resultados.length === 50 ? 'Mostrando as 50 primeiras pessoas' : `${resultados.length} pessoas encontradas`}. Clique numa linha para ver o histórico.`
   );
   el('c-painel-resultados').classList.remove('oculta');
   const corpo = el('c-resultados-corpo');
@@ -590,7 +592,7 @@ el('btn-gerar').addEventListener('click', async () => {
         .join('')
     : '<tr><td colspan="7" class="vazio">Nenhum atendimento no período.</td></tr>';
 
-  setDica('relatorio-status', `${total} atendimento(s) de ${pessoas} pessoa(s).`, 'ok');
+  setDica('relatorio-status', `${contar(total, 'atendimento', 'atendimentos')} de ${contar(pessoas, 'pessoa', 'pessoas')}.`, 'ok');
 });
 
 async function exportar(funcao, rotulo) {
