@@ -1,72 +1,68 @@
-# Controle de Atendimentos — Cadastro Único (Extremoz/RN)
+# Controle de Atendimentos do Cadastro Único
 
-App desktop (Electron) para substituir a planilha do Word usada na recepção do
-Cadastro Único. Registra cada atendimento, mostra o histórico da pessoa no ano
-e gera relatórios (dia/mês/ano, por tipo) com exportação para Excel/CSV.
+App de desktop para Windows que substitui a planilha do Word na recepção do
+Cadastro Único de Extremoz/RN: registra cada atendimento, mostra o histórico da
+pessoa e gera relatórios. Em uso na recepção.
 
-## Como rodar (desenvolvimento)
+![Atendimento com a pessoa encontrada pelo NIS](docs/img/atendimento.webp)
 
+![Relatório por período, com o resumo por tipo](docs/img/relatorio.webp)
+
+Os prints usam dados inventados.
+
+## O que faz
+
+- **Atendimento guiado:** o formulário só abre depois da busca por NIS ou CPF, e
+  fecha se o documento mudar, para não registrar na pessoa errada.
+- **Atendente:** cada registro guarda quem atendeu.
+- **Repetido:** o mesmo tipo para a mesma pessoa no mesmo dia pede confirmação.
+- **Consulta:** busca por nome (sem depender de acento), NIS ou CPF, com histórico,
+  edição e exclusão.
+- **Relatórios:** por período e tipo, com exportação para Excel, CSV e PDF.
+- **Backup:** automático ao abrir o app, com as últimas 30 cópias, e manual para
+  um pendrive.
+
+## Instalar
+
+Ainda não há instalador publicado. Para gerar um:
+
+```bash
+npm install
+npm run dist
 ```
+
+O `.exe` (Windows de 64 bits) sai em `dist/`. Ele não tem assinatura digital, então
+o Windows mostra o aviso do SmartScreen: "Mais informações" → "Executar assim mesmo".
+
+## Desenvolver
+
+```bash
 npm install
 npm start
 ```
 
-## Tecnologia
+- `src/main.js`: janela, exportação e backup
+- `src/preload.js`: ponte entre a tela e o banco
+- `src/db.js`: tabelas e consultas
+- `src/renderer/`: a tela, em HTML, CSS e JavaScript puros
 
-- **Electron** — janela desktop, roda local no computador da recepção.
-- **SQLite** (via `sql.js`, WebAssembly) — banco de dados em arquivo único,
-  guardado em `%APPDATA%/cadunico-atendimentos/cadunico.db`. Sem servidor,
-  sem internet, sem login. Feito para rodar em **um único computador**.
-- **xlsx** — exportação dos relatórios para Excel (.xlsx) ou CSV.
+`scripts/seed-teste.js` grava dados fictícios no banco do app. **Nunca rode no
+computador da recepção.**
 
-## Estrutura
+## Dados
 
-```
-src/
-  main.js         processo principal do Electron (janela + IPC)
-  preload.js      ponte segura entre a tela e o banco de dados
-  db.js           schema e consultas SQLite
-  renderer/        interface (HTML/CSS/JS puro, sem framework)
-```
+- Ficam só no computador, em `%APPDATA%/cadunico-atendimentos/cadunico.db`. Não usa
+  servidor, internet nem login, e foi feito para **um único computador**.
+- São guardados nome, NIS, CPF e bairro da pessoa, e data, tipo, atendente e
+  observação de cada atendimento.
+- **Restaurar um backup:** feche o app e copie o arquivo de `backups/`, na mesma
+  pasta, por cima do `cadunico.db`.
 
-## Dados guardados
+## Stack
 
-- **Pessoa**: nome, NIS, CPF, bairro.
-- **Atendimento**: pessoa, data, tipo (inclusão, atualização, transferência,
-  consulta, folha resumo, declaração), bairro no momento, observação.
+Electron, SQLite em arquivo único (`sql.js`) e `xlsx` para as planilhas.
 
-## Como funciona o atendimento
+## Documentação
 
-1. A atendente escreve o nome dela no topo (fica salvo no computador).
-2. Busca a pessoa por NIS ou CPF. O sistema mostra um cartão "Pessoa encontrada"
-   ou "Novo cadastro" e só então libera o formulário.
-3. Se o NIS/CPF for alterado depois da busca, o formulário some até buscar de novo
-   (impede registrar no cadastro de outra pessoa).
-4. Atendimento igual (mesma pessoa, data e tipo) pede confirmação.
-5. "Excluir" só aparece depois de clicar em "Editar", e pede confirmação.
-
-Busca por nome ignora acentos e maiúsculas ("jose" acha "José").
-Relatórios mostram total de atendimentos, pessoas diferentes e a atendente.
-
-## Segurança dos dados
-
-- **Backup automático**: toda vez que o app abre, guarda uma cópia do dia em
-  `%APPDATA%/cadunico-atendimentos/backups/` (mantém as últimas 30).
-- **Backup manual**: botão "Fazer backup" na aba Relatórios (ex.: salvar num pendrive).
-- **Restaurar**: feche o app e copie o backup escolhido por cima de `cadunico.db`.
-- Gravação atômica (arquivo temporário + troca) para não corromper o banco se faltar energia.
-- O app só abre uma janela por vez (duas instâncias apagariam dados uma da outra).
-- `scripts/seed-teste.js` grava dados fictícios — **nunca rodar no PC da recepção**.
-
-## Gerar o instalador
-
-```
-npm run dist
-```
-
-O `.exe` sai em `dist/`. Sem assinatura digital, o Windows mostra o aviso do
-SmartScreen na primeira instalação ("Mais informações" → "Executar assim mesmo").
-
-## Próximos passos possíveis
-
-- Versão em rede (FastAPI + PostgreSQL) se passar a ter mais de um computador.
+- [Design](DESIGN.md)
+- [Versões](CHANGELOG.md)
