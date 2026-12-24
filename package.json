@@ -1,6 +1,6 @@
 {
   "name": "cadunico-atendimentos",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sistema de Controle de Atendimentos - Cadastro Único (Extremoz/RN)",
   "main": "src/main.js",
   "private": true,

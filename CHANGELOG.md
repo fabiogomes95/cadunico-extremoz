@@ -4,7 +4,9 @@ O que mudou em cada versão, da mais nova para a mais antiga.
 
 ## [Não publicado]
 
-Já em uso na recepção.
+## [0.2.0] - 2026-12-24
+
+Versão que já está em uso na recepção.
 
 ### Adicionado
 - **Atendente:** cada registro guarda quem atendeu, no histórico e nos relatórios.
@@ -40,3 +42,7 @@ Primeira versão numerada, antes da implantação na recepção.
 - Depois das 21h, o atendimento era registrado com a data do dia seguinte.
 - Trocar de pessoa podia alterar o cadastro da anterior.
 - Duas janelas abertas podiam apagar dados uma da outra.
+
+[Não publicado]: https://github.com/fabiogomes95/cadunico-extremoz/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/fabiogomes95/cadunico-extremoz/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/fabiogomes95/cadunico-extremoz/releases/tag/v0.1.0
