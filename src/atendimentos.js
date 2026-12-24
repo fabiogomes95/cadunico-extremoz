@@ -1,6 +1,15 @@
 // Regras do atendimento: busca da pessoa, registro, correção e resumo do período.
 // Fica fora do main.js para poder ser testado sem abrir o Electron.
-const { validarDocumentos } = require('./db');
+const { validarDocumentos, dataLocalISO } = require('./db');
+
+// Ano digitado errado (2062, 0206) sumiria do relatório sem ninguém notar.
+function validarData(data) {
+  if (!data) throw new Error('Informe a data do atendimento.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data < '2000-01-01') {
+    throw new Error('Data inválida. Confira o ano digitado.');
+  }
+  if (data > dataLocalISO()) throw new Error('A data do atendimento não pode ser no futuro.');
+}
 
 function buscarPessoa(repo, { nis, cpf }) {
   const { donoNis, donoCpf } = repo.donosDosDocumentos({ nis, cpf });
@@ -22,7 +31,7 @@ function registrarAtendimento(repo, payload) {
   if (!nome || !nome.trim()) throw new Error('Informe o nome da pessoa.');
   const erroDoc = validarDocumentos({ nis, cpf });
   if (erroDoc) throw new Error(erroDoc);
-  if (!data) throw new Error('Informe a data do atendimento.');
+  validarData(data);
   if (!tipo) throw new Error('Selecione o tipo de atendimento.');
   if (!atendente || !String(atendente).trim()) {
     throw new Error('Informe o nome da atendente (no topo da tela).');
@@ -49,23 +58,15 @@ function registrarAtendimento(repo, payload) {
     return { duplicado: true };
   }
 
-  let pessoa;
-  if (pessoaId) {
-    pessoa = repo.atualizarPessoa(pessoaId, { nome, nis, cpf, bairro });
-  } else {
-    const existente = dono;
-    pessoa = existente
-      ? repo.atualizarPessoa(existente.id, { nome, nis, cpf, bairro })
+  // Cadastro e atendimento entram juntos: falha no meio não deixa pessoa sem registro.
+  const { pessoa, atendimento } = repo.gravar(() => {
+    const gravada = idExistente
+      ? repo.atualizarPessoa(idExistente, { nome, nis, cpf, bairro })
       : repo.criarPessoa({ nome, nis, cpf, bairro });
-  }
-
-  const atendimento = repo.registrarAtendimento({
-    pessoaId: pessoa.id,
-    data,
-    tipo,
-    bairro,
-    obs,
-    atendente,
+    return {
+      pessoa: gravada,
+      atendimento: repo.registrarAtendimento({ pessoaId: gravada.id, data, tipo, bairro, obs, atendente }),
+    };
   });
 
   const anoAtual = new Date().getFullYear();
@@ -75,7 +76,7 @@ function registrarAtendimento(repo, payload) {
 }
 
 function corrigirAtendimento(repo, { id, data, tipo, bairro, obs }) {
-  if (!data) throw new Error('Informe a data do atendimento.');
+  validarData(data);
   if (!tipo) throw new Error('Selecione o tipo de atendimento.');
   return repo.atualizarAtendimento(id, { data, tipo, bairro, obs });
 }

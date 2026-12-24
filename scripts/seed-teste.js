@@ -44,6 +44,7 @@ const PESSOAS = [
   { nome: 'Francisco das Chagas Medeiros', nis: '', cpf: '33344455566', bairro: 'Genipabu' },
 ];
 
+const ANO = new Date().getFullYear();
 const TIPOS = TIPOS_ATENDIMENTO.map((t) => t.valor);
 
 function dataAleatoria(ano, mesMin = 1, mesMax = 12) {
@@ -68,12 +69,12 @@ async function main() {
     const pessoa = repo.criarPessoa(dados);
     totalPessoas++;
 
-    // 1 a 4 atendimentos em 2026 (ano corrente, aparece no histórico "deste ano")
-    const qtd2026 = 1 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < qtd2026; i++) {
+    // 1 a 4 atendimentos no ano corrente, que aparecem no histórico "deste ano"
+    const qtdAno = 1 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < qtdAno; i++) {
       repo.registrarAtendimento({
         pessoaId: pessoa.id,
-        data: dataAleatoria(2026, 1, 9), // até setembro/2026 (hoje)
+        data: dataAleatoria(ANO, 1, new Date().getMonth() || 1),
         tipo: sorteia(TIPOS),
         bairro: dados.bairro,
         obs: '',
@@ -81,13 +82,13 @@ async function main() {
       totalAtendimentos++;
     }
 
-    // 0 a 2 atendimentos em 2025 (ano anterior, para testar que o histórico
-    // "deste ano" não mistura anos)
-    const qtd2025 = Math.floor(Math.random() * 3);
-    for (let i = 0; i < qtd2025; i++) {
+    // 0 a 2 atendimentos no ano anterior, para testar que o histórico
+    // "deste ano" não mistura anos
+    const qtdAnterior = Math.floor(Math.random() * 3);
+    for (let i = 0; i < qtdAnterior; i++) {
       repo.registrarAtendimento({
         pessoaId: pessoa.id,
-        data: dataAleatoria(2025),
+        data: dataAleatoria(ANO - 1),
         tipo: sorteia(TIPOS),
         bairro: dados.bairro,
         obs: '',

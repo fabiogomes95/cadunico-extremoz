@@ -368,8 +368,8 @@ el('btn-buscar').addEventListener('click', async () => {
 
   pessoaAtual = pessoa;
   // Completa os documentos com o que já está no cadastro (sem apagar o que foi digitado).
-  const nisFinal = (pessoa && pessoa.nis) || nis;
-  const cpfFinal = (pessoa && pessoa.cpf) || cpf;
+  const nisFinal = nis || (pessoa && pessoa.nis) || '';
+  const cpfFinal = cpf || (pessoa && pessoa.cpf) || '';
   el('busca-nis').value = nisFinal;
   el('busca-cpf').value = cpfFinal;
   buscaAtual = { nis: nisFinal, cpf: cpfFinal };
@@ -383,7 +383,16 @@ el('btn-buscar').addEventListener('click', async () => {
   mostrarCartao(pessoa, (historico || []).length);
   renderHistorico(historico, pessoa ? pessoa.id : null, pessoa ? pessoa.nome : '');
   el('bloco-registro').classList.remove('oculta');
-  setDica('busca-status', '');
+  const trocas = [];
+  if (pessoa && pessoa.nis && pessoa.nis !== nisFinal) trocas.push(`o NIS ${pessoa.nis}`);
+  if (pessoa && pessoa.cpf && pessoa.cpf !== cpfFinal) trocas.push(`o CPF ${formatarCPF(pessoa.cpf)}`);
+  setDica(
+    'busca-status',
+    trocas.length
+      ? `O cadastro tem ${trocas.join(' e ')}, diferente do digitado. Ao registrar, vale o digitado.`
+      : '',
+    trocas.length ? 'erro' : ''
+  );
   (pessoa ? el('f-tipo') : el('f-nome')).focus();
 });
 

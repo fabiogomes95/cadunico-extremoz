@@ -4,7 +4,15 @@ O que mudou em cada versão, da mais nova para a mais antiga.
 
 ## [Não publicado]
 
+### Alterado
+- Atendimento com data futura ou ano errado é recusado, com aviso.
+- O app usa uma versão atual do Electron, com as correções de segurança do navegador interno.
+
 ### Corrigido
+- Se o arquivo não puder ser gravado, o registro não fica só na tela: nada é salvo, e dá para tentar de novo sem duplicar.
+- Uma queda de energia durante a gravação não zera mais o banco. Se o arquivo aparecer vazio, o app avisa em vez de abrir sem ninguém cadastrado.
+- Buscar pelo CPF com um NIS diferente do cadastro mostrava o NIS antigo e descartava o digitado. Agora a tela avisa, e vale o digitado.
+- A planilha de um período sem atendimentos sai com os títulos das colunas.
 - Os textos acompanham o número: `1 atendimento`, `2 atendimentos`.
 - Na consulta por nome, uma lista de 50 pessoas avisa que são as 50 primeiras.
 

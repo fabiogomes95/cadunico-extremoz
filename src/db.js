@@ -42,6 +42,11 @@ async function abrirBanco(dbPath) {
 
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const bytes = fs.existsSync(dbPath) ? fs.readFileSync(dbPath) : null;
+  // O SQLite trata arquivo de 0 byte como banco novo: sem este aviso, o app abriria
+  // sem ninguém cadastrado e a primeira gravação enterraria o problema.
+  if (bytes && bytes.length === 0) {
+    throw new Error('O arquivo do banco está vazio (0 byte). Restaure a cópia mais recente da pasta de backups.');
+  }
   const sqlDb = bytes ? new SQL.Database(bytes) : new SQL.Database();
 
   sqlDb.run(`
@@ -75,22 +80,45 @@ async function abrirBanco(dbPath) {
     sqlDb.run('ALTER TABLE atendimentos ADD COLUMN atendente TEXT');
   }
 
-  return { sqlDb, dbPath };
+  const banco = { sqlDb, dbPath, salvo: Buffer.from(sqlDb.export()) };
+  banco.restaurar = () => {
+    const anterior = banco.sqlDb;
+    banco.sqlDb = new SQL.Database(banco.salvo);
+    anterior.close();
+  };
+  return banco;
 }
 
 // Grava primeiro num arquivo temporário e só depois troca pelo original.
 // Assim, se faltar energia no meio da gravação, o .db antigo continua inteiro.
-function salvar({ sqlDb, dbPath }) {
+function salvar(banco) {
+  const { sqlDb, dbPath } = banco;
   const dados = Buffer.from(sqlDb.export());
   const tmp = dbPath + '.tmp';
-  fs.writeFileSync(tmp, dados);
+  const arquivo = fs.openSync(tmp, 'w');
   try {
-    fs.renameSync(tmp, dbPath);
-  } catch (erro) {
-    // No Windows o rename pode falhar se o antivírus estiver lendo o arquivo.
-    fs.copyFileSync(tmp, dbPath);
-    fs.rmSync(tmp, { force: true });
+    fs.writeFileSync(arquivo, dados);
+    // Sem isto, a troca pode chegar ao disco antes do conteúdo e deixar um banco zerado.
+    fs.fsyncSync(arquivo);
+  } finally {
+    fs.closeSync(arquivo);
   }
+  trocarArquivo(tmp, dbPath);
+  banco.salvo = dados;
+}
+
+// No Windows a troca falha enquanto o antivírus lê o arquivo; costuma liberar logo.
+function trocarArquivo(origem, destino, tentativas = 5) {
+  for (let i = 1; i <= tentativas; i++) {
+    try {
+      fs.renameSync(origem, destino);
+      return;
+    } catch {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60 * i);
+    }
+  }
+  fs.copyFileSync(origem, destino);
+  fs.rmSync(origem, { force: true });
 }
 
 function dataLocalISO(d = new Date()) {
@@ -188,18 +216,21 @@ class Repositorio {
     salvar(this.banco);
   }
 
-  buscarPessoaPorDocumento({ nis, cpf }) {
-    const nisDigitos = normalizarDoc(nis);
-    const cpfDigitos = normalizarDoc(cpf);
-    if (!nisDigitos && !cpfDigitos) return null;
-
-    return consultarUma(
-      this.sqlDb,
-      `SELECT * FROM pessoas
-       WHERE (:nis IS NOT NULL AND nis = :nis) OR (:cpf IS NOT NULL AND cpf = :cpf)
-       ORDER BY id DESC LIMIT 1`,
-      { ':nis': nisDigitos, ':cpf': cpfDigitos }
-    );
+  // Tudo ou nada: se algo falhar (disco cheio, arquivo bloqueado), a memória volta ao
+  // que está no arquivo. Senão a tela mostraria erro e o registro apareceria depois.
+  gravar(alterar) {
+    if (this.gravando) return alterar();
+    this.gravando = true;
+    try {
+      const resultado = alterar();
+      this.persistir();
+      return resultado;
+    } catch (erro) {
+      this.banco.restaurar();
+      throw erro;
+    } finally {
+      this.gravando = false;
+    }
   }
 
   buscarPessoaPorId(id) {
@@ -251,27 +282,26 @@ class Repositorio {
   }
 
   criarPessoa({ nome, nis, cpf, bairro }) {
-    this.sqlDb.run('INSERT INTO pessoas (nome, nis, cpf, bairro) VALUES (?, ?, ?, ?)', [
-      limparTexto(nome),
-      normalizarDoc(nis),
-      normalizarDoc(cpf),
-      bairro ? bairro.trim() : null,
-    ]);
-    const id = consultarUma(this.sqlDb, 'SELECT last_insert_rowid() AS id').id;
-    this.persistir();
-    return this.buscarPessoaPorId(id);
+    return this.gravar(() => {
+      this.sqlDb.run('INSERT INTO pessoas (nome, nis, cpf, bairro) VALUES (?, ?, ?, ?)', [
+        limparTexto(nome),
+        normalizarDoc(nis),
+        normalizarDoc(cpf),
+        limparTexto(bairro),
+      ]);
+      return this.buscarPessoaPorId(consultarUma(this.sqlDb, 'SELECT last_insert_rowid() AS id').id);
+    });
   }
 
+  // Documento não informado mantém o que já estava no cadastro.
   atualizarPessoa(id, { nome, nis, cpf, bairro }) {
-    this.sqlDb.run('UPDATE pessoas SET nome = ?, nis = ?, cpf = ?, bairro = ? WHERE id = ?', [
-      limparTexto(nome),
-      normalizarDoc(nis),
-      normalizarDoc(cpf),
-      bairro ? bairro.trim() : null,
-      id,
-    ]);
-    this.persistir();
-    return this.buscarPessoaPorId(id);
+    return this.gravar(() => {
+      this.sqlDb.run(
+        'UPDATE pessoas SET nome = ?, nis = COALESCE(?, nis), cpf = COALESCE(?, cpf), bairro = ? WHERE id = ?',
+        [limparTexto(nome), normalizarDoc(nis), normalizarDoc(cpf), limparTexto(bairro), id]
+      );
+      return this.buscarPessoaPorId(id);
+    });
   }
 
   // Histórico de atendimentos de uma pessoa dentro de um ano (padrão: ano corrente).
@@ -286,13 +316,13 @@ class Repositorio {
   }
 
   registrarAtendimento({ pessoaId, data, tipo, bairro, obs, atendente }) {
-    this.sqlDb.run(
-      'INSERT INTO atendimentos (pessoa_id, data, tipo, bairro, obs, atendente) VALUES (?, ?, ?, ?, ?, ?)',
-      [pessoaId, data, tipo, limparTexto(bairro), limparTexto(obs), limparTexto(atendente)]
-    );
-    const id = consultarUma(this.sqlDb, 'SELECT last_insert_rowid() AS id').id;
-    this.persistir();
-    return consultarUma(this.sqlDb, 'SELECT * FROM atendimentos WHERE id = ?', [id]);
+    return this.gravar(() => {
+      this.sqlDb.run(
+        'INSERT INTO atendimentos (pessoa_id, data, tipo, bairro, obs, atendente) VALUES (?, ?, ?, ?, ?, ?)',
+        [pessoaId, data, tipo, limparTexto(bairro), limparTexto(obs), limparTexto(atendente)]
+      );
+      return this.buscarAtendimentoPorId(consultarUma(this.sqlDb, 'SELECT last_insert_rowid() AS id').id);
+    });
   }
 
   // Já existe atendimento igual (mesma pessoa, data e tipo)? Evita duplicidade.
@@ -318,21 +348,21 @@ class Repositorio {
 
   // Corrige um atendimento já registrado (erro de digitação, tipo errado, etc.).
   atualizarAtendimento(id, { data, tipo, bairro, obs }) {
-    this.sqlDb.run('UPDATE atendimentos SET data = ?, tipo = ?, bairro = ?, obs = ? WHERE id = ?', [
-      data,
-      tipo,
-      bairro ? bairro.trim() : null,
-      obs ? obs.trim() : null,
-      id,
-    ]);
-    this.persistir();
-    return this.buscarAtendimentoPorId(id);
+    return this.gravar(() => {
+      this.sqlDb.run('UPDATE atendimentos SET data = ?, tipo = ?, bairro = ?, obs = ? WHERE id = ?', [
+        data,
+        tipo,
+        limparTexto(bairro),
+        limparTexto(obs),
+        id,
+      ]);
+      return this.buscarAtendimentoPorId(id);
+    });
   }
 
   // Remove um atendimento (duplicado ou registrado por engano).
   excluirAtendimento(id) {
-    this.sqlDb.run('DELETE FROM atendimentos WHERE id = ?', [id]);
-    this.persistir();
+    this.gravar(() => this.sqlDb.run('DELETE FROM atendimentos WHERE id = ?', [id]));
   }
 
   // Bairros/localidades para sugerir no formulário: começa com a lista
@@ -385,18 +415,6 @@ class Repositorio {
       [dataInicio, dataFim, tipo, tipo]
     );
   }
-
-  totaisPorDia({ dataInicio, dataFim }) {
-    return consultarTodas(
-      this.sqlDb,
-      `SELECT data, COUNT(*) AS total
-       FROM atendimentos
-       WHERE data BETWEEN ? AND ?
-       GROUP BY data
-       ORDER BY data ASC`,
-      [dataInicio, dataFim]
-    );
-  }
 }
 
 module.exports = {
@@ -409,5 +427,6 @@ module.exports = {
   validarDocumentos,
   cpfValido,
   normalizarDoc,
+  dataLocalISO,
   salvar,
 };

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { abrirBanco, Repositorio, backupDiario, validarDocumentos } = require('../src/db');
+const { abrirBanco, Repositorio, backupDiario, dataLocalISO, validarDocumentos } = require('../src/db');
 const {
   buscarPessoa,
   registrarAtendimento,
@@ -12,8 +12,9 @@ const {
   resumirPeriodo,
 } = require('../src/atendimentos');
 
-const ANO = new Date().getFullYear();
-const HOJE = `${ANO}-03-10`;
+const HOJE = dataLocalISO();
+// Ano passado: as datas fixas do relatório nunca caem no futuro.
+const ANO = new Date().getFullYear() - 1;
 const SOFIA = { nome: 'Sofia Palha', nis: '10000000001', cpf: '529.982.247-25', bairro: 'Centro' };
 const BENTO = { nome: 'José Bento', nis: '20000000002', cpf: '111.444.777-35', bairro: 'Pitangui' };
 
@@ -102,8 +103,8 @@ test('busca por nome ignora acento, caixa e ordem das palavras', () => {
 });
 
 test('relatório soma por tipo, conta pessoas e respeita o período', () => {
-  registrar(SOFIA);
-  registrar(SOFIA, { tipo: 'consulta' });
+  registrar(SOFIA, { data: `${ANO}-03-10` });
+  registrar(SOFIA, { data: `${ANO}-03-10`, tipo: 'consulta' });
   registrar(BENTO, { data: `${ANO}-03-31` });
   registrar(BENTO, { data: `${ANO}-04-01` });
   const marco = { dataInicio: `${ANO}-03-01`, dataFim: `${ANO}-03-31` };
@@ -146,4 +147,36 @@ test('backup do dia guarda só as cópias mais novas', () => {
   const destino = backupDiario(arquivo, 2);
   assert.deepEqual(fs.readFileSync(destino), fs.readFileSync(arquivo));
   assert.deepEqual(fs.readdirSync(backups).sort(), ['cadunico-2020-01-03.db', path.basename(destino), 'outro.txt'].sort());
+});
+
+test('se o arquivo não puder ser gravado, nada fica só na memória', () => {
+  const persistir = repo.persistir;
+  repo.persistir = () => {
+    throw new Error('disco cheio');
+  };
+  assert.throws(() => registrar(SOFIA), /disco cheio/);
+  repo.persistir = persistir;
+  assert.equal(repo.pesquisarPessoas('sofia').length, 0);
+  assert.equal(registrar(SOFIA).historico.length, 1);
+});
+
+test('data no futuro ou com ano errado é recusada', () => {
+  const amanha = new Date();
+  amanha.setDate(amanha.getDate() + 1);
+  assert.throws(() => registrar(SOFIA, { data: dataLocalISO(amanha) }), /futuro/);
+  assert.throws(() => registrar(SOFIA, { data: '0206-03-10' }), /Data inválida/);
+  const { atendimento } = registrar(SOFIA);
+  assert.throws(() => corrigirAtendimento(repo, { id: atendimento.id, data: '2999-01-01', tipo: 'consulta' }), /futuro/);
+});
+
+test('registrar só com um documento não apaga o outro', () => {
+  registrar(SOFIA);
+  const { pessoa } = registrar({ ...SOFIA, cpf: '' }, { tipo: 'consulta' });
+  assert.equal(pessoa.cpf, '52998224725');
+});
+
+test('banco zerado por queda de energia não abre como se fosse novo', async () => {
+  const vazio = path.join(pasta, 'vazio.db');
+  fs.writeFileSync(vazio, '');
+  await assert.rejects(abrirBanco(vazio), /vazio/);
 });

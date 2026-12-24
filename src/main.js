@@ -222,7 +222,6 @@ ipcMain.handle('relatorio:gerar', (_e, filtro) => {
   return {
     ...resumo,
     porTipo: resumo.porTipo.map((r) => ({ ...r, rotulo: rotuloTipo(r.tipo) })),
-    porDia: repo.totaisPorDia(filtro),
   };
 });
 
@@ -239,6 +238,8 @@ ipcMain.handle('relatorio:exportar', async (_e, { dataInicio, dataFim, tipo }) =
   });
   if (canceled || !filePath) return { salvo: false };
 
+  // Com o cabeçalho fixo, um período sem atendimentos ainda gera a planilha com os títulos.
+  const header = ['Data', 'Tipo', 'Nome', 'NIS', 'CPF', 'Bairro', 'Atendente', 'Observação'];
   const linhas = registros.map((r) => ({
     Data: formatarDataBR(r.data),
     Tipo: rotuloTipo(r.tipo),
@@ -253,13 +254,13 @@ ipcMain.handle('relatorio:exportar', async (_e, { dataInicio, dataFim, tipo }) =
   const ext = path.extname(filePath).toLowerCase();
 
   if (ext === '.csv') {
-    const ws = XLSX.utils.json_to_sheet(linhas);
+    const ws = XLSX.utils.json_to_sheet(linhas, { header });
     // Ponto e vírgula: é o separador que o Excel em português espera.
     const csv = XLSX.utils.sheet_to_csv(ws, { FS: ';' });
     fs.writeFileSync(filePath, '﻿' + csv, 'utf8');
   } else {
     const wb = XLSX.utils.book_new();
-    const wsAtendimentos = XLSX.utils.json_to_sheet(linhas);
+    const wsAtendimentos = XLSX.utils.json_to_sheet(linhas, { header });
     XLSX.utils.book_append_sheet(wb, wsAtendimentos, 'Atendimentos');
 
     const wsResumo = XLSX.utils.json_to_sheet(
