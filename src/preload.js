@@ -1,3 +1,4 @@
+// Ponte entre a tela e o processo principal: expõe só as funções de `window.api`.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {

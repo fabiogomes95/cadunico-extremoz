@@ -1,3 +1,5 @@
+// Processo principal do Electron: janela, banco e exportações. A tela só chega aqui
+// pelos canais que o preload.js libera.
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
